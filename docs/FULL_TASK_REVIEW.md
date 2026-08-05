@@ -4,6 +4,17 @@ Date: 2026-08-05
 Reviewer role: independent code review
 Overall verdict: **CHANGES REQUESTED**
 
+## Remediation update — 2026-08-05
+
+ISS-017 addressed the actionable findings in this snapshot. Automated verification
+now passes with 103 backend tests, 63 listener tests, 4 frontend tests, lint,
+typecheck, production build, Alembic drift, and Compose configuration checks.
+An independent re-review returned **READY** with no remaining BLOCKER, CRITICAL,
+or MAJOR finding. Real Telegram delivery remains a human verification boundary.
+
+The original verdicts below are retained as historical review evidence rather than
+rewritten after remediation.
+
 ## Executive summary
 
 The repository contains substantial working implementation, but it is not ready for human merge approval. The review found one previously recorded CRITICAL defect in ISS-008, multiple acceptance-contract gaps in ISS-009–ISS-015, a missing replacement for the out-of-scope invitation UI, and a verification pipeline that can report misleading success.

@@ -10,20 +10,20 @@ Resolve every actionable finding in `docs/FULL_TASK_REVIEW.md` while preserving 
 
 ## Acceptance criteria
 
-- [ ] Message matching is transactional and retryable; a downstream matching failure does not permanently claim the post.
-- [ ] One user receives at most one combined notification per channel/message even when multiple products match.
-- [ ] Photo messages use Telethon file delivery when media is available; transient sends retry three times with bounded exponential backoff; Forbidden clears the chat binding.
-- [ ] Matcher requires at least one include rule, loads products/rules without N+1 queries, and commits once per message.
-- [ ] Rules that normalize to an empty value are rejected by the API.
-- [ ] Telegram and invitation tokens are consumed atomically.
-- [ ] Production configuration rejects placeholder secrets; login rate limiting does not collapse all proxied users into one bucket.
-- [ ] A reproducible idempotent seed command provisions the configured fixed admin/member users without logging passwords.
-- [ ] Match history has deterministic ordering and its photo-field contract is documented consistently.
-- [ ] Frontend refreshes access tokens once on 401, exposes `/dashboard`, renders match-load errors, and uses the backend link-expiry contract.
-- [ ] Frontend lint and real frontend tests run; `just check` includes backend, listener, and frontend checks.
-- [ ] ISS-001/002/005/006/007/008 durable task state and project documentation match verified behavior.
-- [ ] Relevant backend, listener, frontend, migration, lint, typecheck, and build checks pass.
-- [ ] Independent review contains no BLOCKER or CRITICAL finding.
+- [x] Message matching is transactional and retryable; a downstream matching failure does not permanently claim the post.
+- [x] One user receives at most one combined notification per channel/message even when multiple products match.
+- [x] Photo messages use Telethon file delivery when media is available; transient sends retry three times with bounded exponential backoff; Forbidden clears the chat binding.
+- [x] Matcher requires at least one include rule, loads products/rules without N+1 queries, and commits once per message.
+- [x] Rules that normalize to an empty value are rejected by the API.
+- [x] Telegram and invitation tokens are consumed atomically.
+- [x] Production configuration rejects placeholder secrets; login rate limiting does not collapse all proxied users into one bucket.
+- [x] A reproducible idempotent seed command provisions the configured fixed admin/member users without logging passwords.
+- [x] Match history has deterministic ordering and its photo-field contract is documented consistently.
+- [x] Frontend refreshes access tokens once on 401, exposes `/dashboard`, renders match-load errors, and uses the backend link-expiry contract.
+- [x] Frontend lint and real frontend tests run; `just check` includes backend, listener, and frontend checks.
+- [x] ISS-001/002/005/006/007/008 durable task state and project documentation match verified behavior.
+- [x] Relevant backend, listener, frontend, migration, lint, typecheck, and build checks pass.
+- [x] Independent review contains no BLOCKER or CRITICAL finding.
 
 ## In scope
 

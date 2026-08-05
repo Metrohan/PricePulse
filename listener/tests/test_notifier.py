@@ -2,14 +2,16 @@
 Tests for the notification service (ISS-010).
 Bot client is replaced with an AsyncMock so no real Telegram connection is needed.
 """
+import asyncio
 import uuid
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from models import Match, TrackedProduct, User, UserRole
+from models import Channel, Match, TrackedProduct, User, UserRole
 from notifier import format_notification, notify_new_matches
 
 
@@ -251,3 +253,97 @@ class TestNotifyNewMatches:
         assert bot.send_message.await_count == 1
         assert user.telegram_chat_id is None
         assert match.notified_at is None
+
+    @pytest.mark.asyncio
+    async def test_concurrent_sessions_send_one_notification(self, db: Session) -> None:
+        """A second PostgreSQL session must wait, then observe acknowledged rows."""
+        engine = db.get_bind().engine
+        user_id = uuid.uuid4()
+        product_id = uuid.uuid4()
+        channel_id = uuid.uuid4()
+        match_id = uuid.uuid4()
+        telegram_channel_id = -(10**12 + user_id.int % 10**9)
+
+        with Session(engine) as setup:
+            setup.add(User(
+                id=user_id,
+                email=f"concurrent-{user_id.hex}@example.com",
+                username=f"concurrent-{user_id.hex[:12]}",
+                password_hash="$2b$12$placeholder",
+                role=UserRole.member,
+                is_active=True,
+                telegram_chat_id=77777,
+            ))
+            setup.flush()
+            setup.add(Channel(
+                id=channel_id,
+                telegram_channel_id=telegram_channel_id,
+                name="Concurrency Channel",
+                is_active=True,
+                added_by=user_id,
+            ))
+            setup.add(TrackedProduct(
+                id=product_id,
+                user_id=user_id,
+                name="Concurrent Product",
+                is_active=True,
+            ))
+            setup.flush()
+            setup.add(Match(
+                id=match_id,
+                user_id=user_id,
+                product_id=product_id,
+                channel_id=channel_id,
+                telegram_message_id=700,
+                message_url="https://t.me/c/0/700",
+                matched_rules={},
+            ))
+            setup.commit()
+
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        class BlockingBot:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            async def send_message(self, *_args, **_kwargs) -> None:
+                self.calls += 1
+                call_number = self.calls
+                if call_number == 1:
+                    started.set()
+                    await asyncio.wait_for(release.wait(), timeout=3)
+
+        bot = BlockingBot()
+        first_session = Session(engine)
+        second_session = Session(engine)
+        # Prevent the old blocking implementation from hanging the test suite;
+        # the non-blocking implementation never reaches this timeout.
+        second_session.execute(text("SET LOCAL statement_timeout = '500ms'"))
+
+        try:
+            first = asyncio.create_task(
+                notify_new_matches(first_session, bot, channel_id, 700)
+            )
+            await asyncio.wait_for(started.wait(), timeout=3)
+            second = asyncio.create_task(
+                notify_new_matches(second_session, bot, channel_id, 700)
+            )
+            await asyncio.sleep(0.1)
+            assert not second.done()
+            release.set()
+            assert await asyncio.wait_for(first, timeout=5) == 1
+            assert await asyncio.wait_for(second, timeout=5) == 0
+            assert bot.calls == 1
+        finally:
+            release.set()
+            first_session.close()
+            second_session.close()
+            with Session(engine) as cleanup:
+                cleanup.query(Match).filter(Match.id == match_id).delete()
+                cleanup.query(TrackedProduct).filter(
+                    TrackedProduct.id == product_id
+                ).delete()
+                cleanup.query(Channel).filter(Channel.id == channel_id).delete()
+                cleanup.query(User).filter(User.id == user_id).delete()
+                cleanup.commit()

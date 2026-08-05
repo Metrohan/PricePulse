@@ -7,9 +7,11 @@ user, and stamps notified_at.
 """
 import logging
 import asyncio
+import hashlib
 from datetime import datetime, timezone
 from typing import Optional
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from models import Match, TrackedProduct, User
@@ -21,6 +23,25 @@ _MSG_TEMPLATE = (
     "*Ürün:* {product_name}\n"
     "*Mesaj:* {message_url}"
 )
+
+
+def _delivery_lock_key(channel_id, telegram_message_id: int) -> int:
+    """Return a stable signed bigint key for PostgreSQL advisory locking."""
+    identity = f"{channel_id}:{telegram_message_id}".encode()
+    digest = hashlib.blake2b(identity, digest_size=8).digest()
+    return int.from_bytes(digest, byteorder="big", signed=True)
+
+
+async def _acquire_delivery_lock(db: Session, key: int, sleep) -> None:
+    """Acquire a transaction lock without blocking the asyncio event loop."""
+    while True:
+        acquired = db.execute(
+            text("SELECT pg_try_advisory_xact_lock(:key)"),
+            {"key": key},
+        ).scalar_one()
+        if acquired:
+            return
+        await sleep(0.05)
 
 
 def format_notification(product_name: str, message_url: str, caption: Optional[str] = None) -> str:
@@ -43,6 +64,14 @@ async def notify_new_matches(
     Telegram message to each user, and stamp notified_at.
     Returns the number of notifications sent.
     """
+    # Serialize delivery for this Telegram post across listener sessions.
+    # The lock is transaction-scoped and is released by commit/rollback.
+    await _acquire_delivery_lock(
+        db,
+        _delivery_lock_key(channel_id, telegram_message_id),
+        sleep,
+    )
+
     matches = (
         db.query(Match)
         .filter(
@@ -54,6 +83,7 @@ async def notify_new_matches(
     )
 
     if not matches:
+        db.commit()
         return 0
 
     grouped: dict[object, list[Match]] = {}
@@ -61,7 +91,6 @@ async def notify_new_matches(
         grouped.setdefault(match.user_id, []).append(match)
 
     sent = 0
-    changed = False
     for user_id, user_matches in grouped.items():
         user = db.query(User).filter(User.id == user_id).first()
         if not user or not user.telegram_chat_id:
@@ -80,7 +109,7 @@ async def notify_new_matches(
         ]
         first_match = user_matches[0]
 
-        text = format_notification(
+        notification_text = format_notification(
             ", ".join(product_names), first_match.message_url, first_match.caption
         )
 
@@ -91,13 +120,13 @@ async def notify_new_matches(
                     await bot_client.send_file(
                         user.telegram_chat_id,
                         media,
-                        caption=text,
+                        caption=notification_text,
                         parse_mode="md",
                     )
                 else:
                     await bot_client.send_message(
                         user.telegram_chat_id,
-                        text,
+                        notification_text,
                         parse_mode="md",
                     )
                 delivered = True
@@ -109,7 +138,6 @@ async def notify_new_matches(
                     "InputUserDeactivatedError",
                 }:
                     user.telegram_chat_id = None
-                    changed = True
                     logger.warning("Telegram binding cleared for unreachable user=%s", user_id)
                     break
                 if attempt < 2:
@@ -126,7 +154,6 @@ async def notify_new_matches(
             notified_at = datetime.now(timezone.utc)
             for match in user_matches:
                 match.notified_at = notified_at
-            changed = True
             sent += 1
             logger.info(
                 "Notification sent: user=%s products=%d msg=%d",
@@ -135,7 +162,8 @@ async def notify_new_matches(
                 telegram_message_id,
             )
 
-    if changed:
-        db.commit()
+    # Always end the transaction so the advisory lock is released even when
+    # every delivery was skipped or exhausted its retries.
+    db.commit()
 
     return sent

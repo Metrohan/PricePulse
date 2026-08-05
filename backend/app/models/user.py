@@ -1,8 +1,6 @@
-import uuid
 from typing import Optional
 
 from sqlalchemy import BigInteger, Boolean, Enum as SAEnum, String
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, TimestampMixin, UUIDPrimaryKeyMixin

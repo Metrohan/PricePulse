@@ -166,7 +166,7 @@ Kullanıcı (Telegram)
 | matched_rules | JSONB | hangi include/required ifadeleri eşleşti |
 | notified_at | TIMESTAMPTZ | NULL = bildirim gönderilmedi |
 | created_at | TIMESTAMPTZ | |
-| UNIQUE(user_id, channel_id, telegram_message_id) | | |
+| UNIQUE(user_id, product_id, channel_id, telegram_message_id) | | ayrı ürün eşleşmelerini idempotent tutar |
 
 #### `refresh_tokens`
 | Kolon | Tür | Notlar |
@@ -191,11 +191,12 @@ Kullanıcı (Telegram)
 
 - Tüm kullanıcı verisi `user_id` ile izole edilir; backend sorguları her zaman aktif kullanıcının `user_id`'sini filtreler.
 - Admin endpoint'leri rol kontrolü ile korunur; ORM sorguları bile admin olsa kullanıcı izolasyonunu zorunlu kılar.
-- `matches` tablosunda `UNIQUE(user_id, channel_id, telegram_message_id)` duplicate bildirimi engeller.
+- `matches` tablosundaki dört kolonlu constraint ayrı ürün eşleşmelerini idempotent tutar; notification kimliği değildir.
+- Bildirim teslimatı kullanıcı gruplarını kanal+Telegram mesajı düzeyinde birleştirir. PostgreSQL transaction-scoped advisory lock aynı post için eşzamanlı handler'ları serialize eder; ikinci handler lock sonrasında `notified_at` durumunu yeniden okur.
 
 ### Transactions
 
-- Eşleşme kaydı + bildirim gönderimi iki adım; bildirim başarısız olursa `notified_at` NULL kalır ve retry yapılabilir.
+- Eşleşme kaydı + bildirim gönderimi iki adım; bildirim başarısız olursa `notified_at` NULL kalır ve retry yapılabilir. Telegram send ile DB acknowledgement arasında global transaction olmadığından send sonrası process crash dar bir at-least-once tekrar penceresi bırakır.
 - Davet kullanımı: token `used_at` güncellemesi + kullanıcı kaydı tek transaction'da.
 
 ### Soft delete
@@ -233,9 +234,9 @@ Kullanıcı (Telegram)
 
 ## Performance-sensitive paths
 
-- **Listener eşleştirme döngüsü:** Her yeni mesajda tüm aktif kurallar gezilir. Kural sayısı artarsa O(n_rules) tarama maliyeti artar. ADR-006: kurallar bellekte saklanır, DB'ye her mesaj için sorgu atılmaz.
+- **Listener eşleştirme döngüsü:** Her yeni mesajda aktif ürünler ve kuralları tek eager-load sorgusuyla alınır ve O(n_rules) taranır. Bu MVP yaklaşımı N+1 sorguyu önler; ölçek büyürse ölçüm sonrası sürümlü cache eklenebilir.
 - **Eşleşme geçmişi API:** Büyük kullanıcılarda `matches` sorgusu yavaşlayabilir; `(user_id, created_at DESC)` composite index gerekli.
-- **Duplicate kontrolü:** `post_cache` UNIQUE constraint DB seviyesinde; ON CONFLICT DO NOTHING ile idempotent.
+- **Duplicate kontrolü:** `post_cache` UNIQUE constraint DB seviyesinde; cache claim ve Match insertleri mesaj başına tek transaction'da tamamlanır. Ayrı ürün eşleşmeleri geçmişte korunur; bildirimler kullanıcı+kanal+mesaj düzeyinde gruplanır.
 
 ---
 

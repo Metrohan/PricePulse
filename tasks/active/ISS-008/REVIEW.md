@@ -1,5 +1,17 @@
 # Review Report
 
+## Independent re-review outcome — 2026-08-05
+
+Status: **APPROVED** as part of ISS-017. The cache/match transaction boundary,
+session documentation, partial-start cleanup, and process-level SIGTERM coverage
+were verified. The final repository review returned **READY** with no remaining
+BLOCKER, CRITICAL, or MAJOR finding. Real Telegram credential verification remains
+manual.
+
+## Remediation response — 2026-08-05
+
+ISS-017 implementation addresses the findings below: cache claim and Match writes now share one transaction, duplicate events retry pending notifications, `.env.example` matches the file-session runtime, partial startup disconnects both clients, and a subprocess test delivers real SIGTERM. Independent re-review is still required; this response is not reviewer approval.
+
 ## Review status
 
 `changes_requested`

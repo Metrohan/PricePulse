@@ -1,33 +1,37 @@
 # Current State
 
-Last updated: 2026-08-04
+Last updated: 2026-08-05
 
 ## Working features
 
-Henüz üretim kodu yok. Proje planlama aşamasında.
+- Docker Compose development topology: PostgreSQL, FastAPI, listener, React frontend, Nginx.
+- Cookie-based authentication with access/refresh tokens and admin/member roles.
+- Admin Telegram-channel management.
+- Member product and normalized include/required/exclude rule management.
+- Telegram account linking through a one-time bot token.
+- Telethon listener with channel refresh, transactional message matching, duplicate recovery, grouped notification delivery, photo send, retry/backoff, and Forbidden cleanup.
+- Deterministically ordered member match history.
+- Dashboard, products, matches, account linking, and admin-channel frontend pages.
+- Idempotent fixed admin/member provisioning through `just seed`.
 
-## Active tasks
+## Active task
 
-Yok — planlama tamamlandı, implementasyon başlamadı.
+- ISS-017 — full review remediation passed automated verification and independent review; real Telegram human verification remains.
 
-## Recently completed
+## Verification gates
 
-- Mimari tasarım: `docs/ARCHITECTURE.md`
-- ADR'lar: `docs/adr/ADR-001` – `ADR-006`
-- MVP issue listesi: `docs/TASKS.md`
-- Başlangıç durumu: `docs/PROGRESS.md`
+- `just lint`: backend + listener + frontend.
+- `just typecheck`: backend + listener + frontend.
+- `just test`: backend + listener + real frontend Vitest suite.
+- `just check`: all gates above.
 
-## Known issues
+## Known limitations
 
-Yok (kod yok).
+- Telegram send success and DB acknowledgement cannot be globally atomic; a crash in that narrow boundary may produce at-least-once delivery.
+- Telethon file-session provisioning requires a one-time interactive OTP login and persists at `SESSION_PATH`.
+- ISS-016 production hardening (TLS, backup/restore, full health/observability) remains deferred.
+- Real Telegram end-to-end delivery still requires human verification with valid credentials.
 
-## Operational limitations
+## Next exact action
 
-- Telethon session kurulumu manuel yapılır (OTP süreci).
-- Kural değişikliklerinin listener'a yansıması en fazla 5 dakika sürer.
-
-## Next priorities
-
-1. ISS-001: Proje iskelet yapısı ve Docker Compose ortamı
-2. ISS-015: Frontend iskelet yapısı (ISS-001 ile paralel başlanabilir)
-3. ISS-002: Veritabanı şeması ve migrations
+Complete the real Telegram human verification checklist, then leave merge approval to the human developer.

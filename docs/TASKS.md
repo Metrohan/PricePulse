@@ -61,7 +61,7 @@ ISS-013, ISS-014, ISS-016 → kapsam dışı
 
 ## ISS-005: Kanal yönetimi (Admin)
 
-**Durum:** `[ ]`
+**Durum:** `[x]` Uygulandı; ISS-017 bağımsız review tamamlandı
 
 ### Amaç
 
@@ -104,7 +104,7 @@ Admin'in Telegram kanal havuzunu yönetebilmesi: ekleme, listeleme, aktif/pasif 
 
 ## ISS-006: Takip ürünü yönetimi (Member)
 
-**Durum:** `[ ]`
+**Durum:** `[x]` Uygulandı; ISS-017 bağımsız review tamamlandı
 
 ### Amaç
 
@@ -152,7 +152,7 @@ Kullanıcının takip etmek istediği ürünleri ve eşleşme kurallarını (inc
 
 ## ISS-007: Telegram hesap bağlama
 
-**Durum:** `[ ]`
+**Durum:** `[x]` Uygulandı; ISS-017 bağımsız review tamamlandı
 
 ### Amaç
 
@@ -182,7 +182,7 @@ Kullanıcının Telegram hesabını web panelinden bağlaması. Bağlama sonras�
 
 ## ISS-008: Telethon listener servisi
 
-**Durum:** `[~]` — implementasyon ve otomatik testler tamamlandı, bağımsız review bekliyor
+**Durum:** `[x]` ISS-017 kapsamında review bulguları düzeltildi; bağımsız review tamamlandı
 
 ### Amaç
 
@@ -211,7 +211,7 @@ Tek Telethon user session ile aktif kanalları dinleyen servis altyapısı.
 
 ## ISS-009: Eşleştirme motoru
 
-**Durum:** `[ ]`
+**Durum:** `[x]` Uygulandı; ISS-017 bağımsız review tamamlandı
 
 ### Amaç
 
@@ -239,7 +239,7 @@ Gelen mesajları kullanıcı kurallarıyla karşılaştırır, eşleşmeleri `ma
 
 ## ISS-010: Telegram bildirim servisi
 
-**Durum:** `[ ]`
+**Durum:** `[x]` Uygulandı; ISS-017 bağımsız review tamamlandı
 
 ### Amaç
 
@@ -261,7 +261,7 @@ Eşleşme bulunduğunda Bot API üzerinden kullanıcıya bildirim gönderir.
 
 ## ISS-011: Duplicate bildirim engelleme
 
-**Durum:** `[ ]`
+**Durum:** `[x]` Uygulandı; ISS-017 bağımsız review tamamlandı
 
 ### Amaç
 
@@ -269,9 +269,10 @@ Aynı mesaj için aynı kullanıcıya birden fazla bildirim gönderilmemesi.
 
 ### Kapsam
 
-- DB: `UNIQUE(user_id, channel_id, telegram_message_id)` (ISS-002'de var)
-- Listener: `post_cache` UNIQUE ile mesaj ikinci kez işlenmez
-- `ON CONFLICT DO NOTHING` kullanımı
+- Match geçmişi ürün bazında idempotent kalır: `UNIQUE(user_id, product_id, channel_id, telegram_message_id)`
+- Bildirim teslimatı kullanıcı+kanal+mesaj düzeyinde tek birleşik gönderim olarak gruplanır
+- Duplicate event, tamamlanmamış `notified_at` kayıtlarının yeniden denenmesini tetikler
+- `post_cache` ve Match kayıtları aynı mesaj transaction'ında yazılır
 
 ### Bağımlılıklar
 
@@ -281,7 +282,7 @@ Aynı mesaj için aynı kullanıcıya birden fazla bildirim gönderilmemesi.
 
 ## ISS-012: Eşleşme geçmişi (Member)
 
-**Durum:** `[ ]`
+**Durum:** `[x]` Uygulandı; ISS-017 bağımsız review tamamlandı
 
 ### Amaç
 
@@ -291,7 +292,7 @@ Kullanıcının kendi eşleşmelerini web panelinden görebilmesi.
 
 - `GET /matches` — sayfalanmış (varsayılan: son 50, tarih desc)
 - Query: `product_id`, `page`, `per_page` (maks 100)
-- Yanıt: eşleşme zamanı, ürün adı, kanal, caption, fotoğraf URL, mesaj linki
+- Yanıt: eşleşme zamanı, ürün adı, kanal, caption, Telegram `photo_file_id` medya referansı ve mesaj linki
 
 ### Bağımlılıklar
 
@@ -322,7 +323,7 @@ Kullanıcının kendi eşleşmelerini web panelinden görebilmesi.
 
 ## ISS-015: Frontend iskelet yapısı ve kimlik doğrulama arayüzü
 
-**Durum:** `[ ]`
+**Durum:** `[x]` Uygulandı; ISS-017 bağımsız review tamamlandı
 
 ### Amaç
 

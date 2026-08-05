@@ -2,60 +2,39 @@
 
 ## Objective
 
-Resolve all actionable findings from `docs/FULL_TASK_REVIEW.md` under ISS-017.
+Resolve all actionable findings from `docs/FULL_TASK_REVIEW.md`.
 
 ## Current status
 
-Planning complete; awaiting human approval. No production code has changed on the feature branch.
+Implementation, automated verification, and independent review are complete. Real Telegram human verification and human merge approval remain.
 
 ## Completed
 
-- Created secret-safe baseline commit `604187d`.
-- Switched to `feat/full-task-review-fixes`.
-- Converted the review into four dependency-ordered implementation batches.
-- Recorded testable acceptance criteria and the external-delivery atomicity boundary.
-
-## Important discoveries
-
-- Product-specific Match uniqueness should remain so history does not discard distinct product matches.
-- Notification deduplication belongs at user+channel+message grouping level.
-- The stored Telethon photo identifier is not a stable public photo URL.
-- Eager-loading rules is sufficient to remove the current matcher N+1 without introducing cache invalidation.
-
-## Modified files
-
-- `.gitignore`
-- `tasks/active/ISS-017/*`
-
-## Commands executed
-
-- Secret/generated-file staging inspection.
-- `git commit -m "chore: establish project baseline"`
-- `git switch -c feat/full-task-review-fixes`
-- `./scripts/create-task.sh ISS-017 "Full task review remediation"`
+- Listener integrity, matching, grouped notification, retry/media/Forbidden, startup and SIGTERM fixes.
+- Backend validation, token locks, production configuration, rate key, expiry, ordering, and seed provisioning.
+- Frontend refresh flow, dashboard, error feedback, ESLint, Vitest, typecheck, and build.
+- Canonical repository checks and durable documentation reconciled.
+- Independent review findings fixed: non-blocking notification serialization,
+  seed identity drift validation, and architecture-contract reconciliation.
+- Independent reviewer returned **READY** with no BLOCKER, CRITICAL, or MAJOR findings.
 
 ## Test status
 
-- Passed: no new checks; baseline evidence is recorded in PLAN.md and `docs/FULL_TASK_REVIEW.md`.
-- Failed: none newly executed.
-- Skipped: implementation verification pending plan approval.
+- Backend: 103 passed. Listener: 63 passed. Frontend: 4 passed plus lint/typecheck/build.
+- Backend/listener ruff and mypy passed; Alembic and Compose validation passed.
 
 ## Known issues
 
-- The task is intentionally stopped at the human plan gate.
-- Telegram send and database acknowledgement retain a documented at-least-once crash boundary.
-
-## Assumptions
-
-- One combined notification per user/post may contain multiple product names.
-- Production uses an explicit environment marker and must reject placeholder secrets.
+- Real Telegram credentials were not used.
+- External send/DB ack retains a documented at-least-once crash boundary.
+- `python-jose` emits a dependency deprecation warning.
 
 ## Do not change
 
-- Do not discard distinct per-product Match history.
-- Do not invent public URLs from MTProto photo IDs.
-- Do not commit `.env`, Telegram sessions, build output, or dependency folders.
+- Do not collapse distinct product Match history rows.
+- Do not commit `.env` or Telegram session files.
+- Do not claim independent approval from the implementation author.
 
 ## Next exact action
 
-After human approval, add the Batch 1 failing listener tests before changing listener production code.
+Link a real Telegram account and complete the three human verification checks in `TESTS.md`.

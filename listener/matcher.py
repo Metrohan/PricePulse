@@ -18,7 +18,6 @@ import logging
 import uuid
 from typing import Optional
 
-from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -117,7 +116,7 @@ def run_matcher(
             continue
 
         stmt = (
-            pg_insert(Match.__table__)
+            pg_insert(Match)
             .values(
                 id=uuid.uuid4(),
                 user_id=product.user_id,

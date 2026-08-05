@@ -7,7 +7,6 @@ ISS-009: match engine call will be added here.
 import hashlib
 import logging
 import uuid
-from typing import Optional
 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
@@ -39,7 +38,7 @@ def store_to_cache(
     Returns True if newly inserted, False if duplicate (ON CONFLICT DO NOTHING).
     """
     stmt = (
-        pg_insert(PostCache.__table__)
+        pg_insert(PostCache)
         .values(
             id=uuid.uuid4(),
             channel_id=channel_id,

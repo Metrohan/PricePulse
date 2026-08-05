@@ -41,6 +41,11 @@ def seed_users(db: Session, users: list[SeedUser]) -> int:
                 raise ValueError(
                     f"Seed identity collision for {candidate.email}/{candidate.username}"
                 )
+            if existing.role != candidate.role or not existing.is_active:
+                raise ValueError(
+                    "Seed role or active-state drift for "
+                    f"{candidate.email}/{candidate.username}"
+                )
             continue
         db.add(
             User(

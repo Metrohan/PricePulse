@@ -1,3 +1,4 @@
+import pytest
 from sqlalchemy.orm import Session
 
 from app.models.enums import UserRole
@@ -48,3 +49,30 @@ def test_seed_users_rejects_identity_collision(db: Session) -> None:
         assert "collision" in str(exc).lower()
     else:
         raise AssertionError("Expected identity collision")
+
+
+@pytest.mark.parametrize(
+    ("role", "is_active"),
+    [(UserRole.member, True), (UserRole.admin, False)],
+)
+def test_seed_users_rejects_role_or_state_drift(
+    db: Session, role: UserRole, is_active: bool
+) -> None:
+    existing = User(
+        email="configured-admin@example.com",
+        username="configured-admin",
+        password_hash="existing-hash",
+        role=role,
+        is_active=is_active,
+    )
+    db.add(existing)
+    db.flush()
+    configured = SeedUser(
+        email=existing.email,
+        username=existing.username,
+        password="strong-password-1",
+        role=UserRole.admin,
+    )
+
+    with pytest.raises(ValueError, match="role or active-state drift"):
+        seed_users(db, [configured])
