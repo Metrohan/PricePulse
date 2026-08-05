@@ -1,0 +1,13 @@
+task_id: ISS-005
+title: "Kanal yönetimi (Admin)"
+status: completed
+started_at: "2026-08-04"
+completed_at: "2026-08-04"
+last_updated: "2026-08-04"
+
+progress:
+  schemas: done
+  api_endpoints: done
+  tests: done
+
+blockers: []

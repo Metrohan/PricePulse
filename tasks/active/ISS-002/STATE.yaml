@@ -1,0 +1,25 @@
+task_id: ISS-002
+title: "Veritabanı şeması ve migration altyapısı"
+status: completed
+started_at: "2026-08-04"
+completed_at: "2026-08-04"
+last_updated: "2026-08-04"
+
+progress:
+  task_files: done
+  config_database: done
+  models_base_enums: done
+  models_entities: done
+  alembic_setup: done
+  migration_generated: done
+  migration_tested: done
+
+blockers: []
+
+test_results:
+  - "alembic upgrade head: PASS — 9 tablo + alembic_version oluştu"
+  - "alembic downgrade -1: PASS — tablolar ve ENUM tipleri silindi"
+  - "alembic upgrade head (tekrar): PASS"
+  - "UNIQUE(user_id, channel_id, telegram_message_id) mevcut: PASS"
+  - "INDEX(user_id, created_at) on matches: PASS"
+  - "http://localhost/api/healthz: PASS — main.py config import sonrası"

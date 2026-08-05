@@ -1,0 +1,61 @@
+task_id: "ISS-008"
+title: "Telethon listener servisi"
+status: "changes_requested"
+current_owner: "implementer"
+branch: "main (unborn; all files untracked)"
+
+completed_steps:
+  - "Existing listener flow and ISS-008 specification inspected"
+  - "Task workspace reconstructed from repository evidence"
+  - "Implementation and test plan written"
+  - "Human approved continuation"
+  - "Baseline listener suite passed: 44 tests"
+  - "Event routing, refresh, and cleanup behavior implemented with TDD"
+  - "Full listener suite passed: 51 tests"
+  - "Python compile and Compose config checks passed"
+
+current_step:
+  description: "Fix review findings"
+  file: "tasks/active/ISS-008/REVIEW.md"
+
+remaining_steps:
+  - "Fix CRITICAL early-cache-commit recovery flaw"
+  - "Align Telethon session runtime and environment contract"
+  - "Guarantee cleanup on partial client startup"
+  - "Add process-level signal evidence or mark manual criterion pending"
+  - "Re-run tests"
+  - "Independent re-review"
+  - "Manual Telegram and SIGTERM verification"
+  - "Human approval"
+
+modified_files:
+  - "tasks/active/ISS-008/TASK.md"
+  - "tasks/active/ISS-008/PLAN.md"
+  - "tasks/active/ISS-008/STATE.yaml"
+  - "tasks/active/ISS-008/HANDOFF.md"
+  - "tasks/active/ISS-008/TESTS.md"
+  - "tasks/active/ISS-008/REVIEW.md"
+  - "listener/main.py"
+  - "listener/tests/test_main.py"
+  - "docs/PROGRESS.md"
+  - "docs/TASKS.md"
+
+commands_run:
+  - "Repository startup inspection: policy, task registry, Git state, listener source and tests"
+  - "docker compose run --rm listener python -m pytest tests/ -v (baseline: 44 passed; final: 51 passed)"
+  - "docker compose run --rm listener python -m pytest tests/test_main.py -v (TDD RED/GREEN; final: 7 passed)"
+  - "docker compose run --rm listener python -m compileall -q . (passed)"
+  - "docker compose config --quiet (passed)"
+
+known_issues:
+  - "Git branch has no commits and all repository files are untracked"
+  - "pytest-asyncio warns that asyncio_default_fixture_loop_scope is unset"
+  - "Real Telegram session and process-level SIGTERM behavior require manual verification"
+
+assumptions:
+  - "Existing listener source is preserved as prior work"
+  - "Real Telegram session verification remains manual"
+
+review_status: "changes_requested"
+last_updated_at: "2026-08-05"
+last_updated_by: "reviewer"

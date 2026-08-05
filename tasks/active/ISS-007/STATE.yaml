@@ -1,0 +1,13 @@
+task_id: ISS-007
+title: "Telegram hesap bağlama"
+status: completed
+started_at: "2026-08-04"
+completed_at: "2026-08-04"
+last_updated: "2026-08-04"
+
+progress:
+  me_router: done
+  internal_router: done
+  tests: done
+
+blockers: []

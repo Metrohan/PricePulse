@@ -1,0 +1,172 @@
+"""
+Tests for the notification service (ISS-010).
+Bot client is replaced with an AsyncMock so no real Telegram connection is needed.
+"""
+import uuid
+from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from sqlalchemy.orm import Session
+
+from models import Match, TrackedProduct, User, UserRole
+from notifier import format_notification, notify_new_matches
+
+
+def _make_user(db: Session, *, chat_id: int = 99999) -> User:
+    u = User(
+        id=uuid.uuid4(),
+        email=f"user-{uuid.uuid4().hex[:8]}@example.com",
+        username=f"user-{uuid.uuid4().hex[:8]}",
+        password_hash="$2b$12$placeholder",
+        role=UserRole.member,
+        is_active=True,
+        telegram_chat_id=chat_id,
+    )
+    db.add(u)
+    db.flush()
+    return u
+
+
+def _make_product(db: Session, user: User, name: str = "Test Ürün") -> TrackedProduct:
+    p = TrackedProduct(id=uuid.uuid4(), user_id=user.id, name=name, is_active=True)
+    db.add(p)
+    db.flush()
+    return p
+
+
+def _make_match(
+    db: Session,
+    user: User,
+    product: TrackedProduct,
+    channel_id: uuid.UUID,
+    msg_id: int = 1,
+    message_url: str = "https://t.me/c/0/1",
+    caption: str | None = None,
+    notified: bool = False,
+) -> Match:
+    m = Match(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        product_id=product.id,
+        channel_id=channel_id,
+        telegram_message_id=msg_id,
+        message_url=message_url,
+        caption=caption,
+        matched_rules={},
+        notified_at=datetime.now(timezone.utc) if notified else None,
+    )
+    db.add(m)
+    db.flush()
+    return m
+
+
+class TestFormatNotification:
+    def test_contains_product_name(self) -> None:
+        text = format_notification("iPhone 15", "https://t.me/c/0/1")
+        assert "iPhone 15" in text
+
+    def test_contains_message_url(self) -> None:
+        text = format_notification("iPhone 15", "https://t.me/c/0/1")
+        assert "https://t.me/c/0/1" in text
+
+    def test_caption_included_when_present(self) -> None:
+        text = format_notification("iPhone 15", "https://t.me/c/0/1", caption="Büyük indirim!")
+        assert "Büyük indirim!" in text
+
+    def test_no_caption_when_none(self) -> None:
+        text = format_notification("iPhone 15", "https://t.me/c/0/1", caption=None)
+        assert text.count("\n\n") == 0 or "None" not in text
+
+    def test_caption_truncated_at_200_chars(self) -> None:
+        long_caption = "x" * 300
+        text = format_notification("iPhone", "https://t.me/c/0/1", caption=long_caption)
+        assert "x" * 201 not in text
+
+
+class TestNotifyNewMatches:
+    @pytest.mark.asyncio
+    async def test_sends_message_to_user(self, db: Session, active_channel) -> None:
+        user = _make_user(db, chat_id=12345)
+        product = _make_product(db, user, "iPhone 15")
+        _make_match(db, user, product, active_channel.id, msg_id=10)
+
+        bot = AsyncMock()
+        count = await notify_new_matches(db, bot, active_channel.id, 10)
+
+        assert count == 1
+        bot.send_message.assert_awaited_once()
+        call_args = bot.send_message.call_args
+        assert call_args[0][0] == 12345
+        assert "iPhone 15" in call_args[0][1]
+
+    @pytest.mark.asyncio
+    async def test_stamps_notified_at(self, db: Session, active_channel) -> None:
+        user = _make_user(db, chat_id=12346)
+        product = _make_product(db, user)
+        match = _make_match(db, user, product, active_channel.id, msg_id=20)
+
+        bot = AsyncMock()
+        await notify_new_matches(db, bot, active_channel.id, 20)
+
+        db.refresh(match)
+        assert match.notified_at is not None
+
+    @pytest.mark.asyncio
+    async def test_already_notified_skipped(self, db: Session, active_channel) -> None:
+        user = _make_user(db, chat_id=12347)
+        product = _make_product(db, user)
+        _make_match(db, user, product, active_channel.id, msg_id=30, notified=True)
+
+        bot = AsyncMock()
+        count = await notify_new_matches(db, bot, active_channel.id, 30)
+
+        assert count == 0
+        bot.send_message.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_user_without_chat_id_skipped(self, db: Session, active_channel) -> None:
+        user = _make_user(db, chat_id=None)
+        user.telegram_chat_id = None
+        product = _make_product(db, user)
+        _make_match(db, user, product, active_channel.id, msg_id=40)
+
+        bot = AsyncMock()
+        count = await notify_new_matches(db, bot, active_channel.id, 40)
+
+        assert count == 0
+        bot.send_message.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_no_matches_returns_zero(self, db: Session, active_channel) -> None:
+        bot = AsyncMock()
+        count = await notify_new_matches(db, bot, active_channel.id, 999)
+        assert count == 0
+
+    @pytest.mark.asyncio
+    async def test_send_error_does_not_raise(self, db: Session, active_channel) -> None:
+        user = _make_user(db, chat_id=12348)
+        product = _make_product(db, user)
+        _make_match(db, user, product, active_channel.id, msg_id=50)
+
+        bot = AsyncMock()
+        bot.send_message.side_effect = Exception("Telegram error")
+
+        # Should not raise — errors are logged and swallowed per-match
+        count = await notify_new_matches(db, bot, active_channel.id, 50)
+        assert count == 0
+
+    @pytest.mark.asyncio
+    async def test_multiple_users_both_notified(self, db: Session, active_channel) -> None:
+        user1 = _make_user(db, chat_id=11111)
+        user2 = _make_user(db, chat_id=22222)
+        p1 = _make_product(db, user1, "iPhone")
+        p2 = _make_product(db, user2, "Laptop")
+        _make_match(db, user1, p1, active_channel.id, msg_id=60)
+        _make_match(db, user2, p2, active_channel.id, msg_id=60)
+
+        bot = AsyncMock()
+        count = await notify_new_matches(db, bot, active_channel.id, 60)
+
+        assert count == 2
+        assert bot.send_message.await_count == 2

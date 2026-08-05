@@ -1,0 +1,26 @@
+# Development overrides — applied automatically by `docker compose up`
+# Mounts source code for hot-reload without rebuilding the image.
+
+services:
+  api:
+    build:
+      context: ./backend
+    volumes:
+      - ./backend:/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+
+  listener:
+    volumes:
+      - ./listener:/app
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+
+  frontend:
+    volumes:
+      - ./frontend:/app
+      # Preserve node_modules inside container — don't overwrite with host (likely empty)
+      - /app/node_modules

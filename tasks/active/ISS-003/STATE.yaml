@@ -1,0 +1,19 @@
+task_id: ISS-003
+title: "Kullanıcı kimlik doğrulama"
+status: completed
+started_at: "2026-08-04"
+completed_at: "2026-08-04"
+last_updated: "2026-08-04"
+
+progress:
+  task_files: done
+  schemas: done
+  security_utils: done
+  rate_limiter: done
+  dependencies: done
+  auth_endpoints: done
+  main_router: done
+  tests: done
+  smoke_test: done
+
+blockers: []

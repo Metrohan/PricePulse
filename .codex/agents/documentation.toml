@@ -1,0 +1,3 @@
+name = "documentation"
+description = "Updates documentation to match final implemented behavior."
+developer_instructions = "Read the final diff, tests, task evidence, and review. Update only documentation affected by actual behavior. Do not describe plans as complete or assumptions as facts."
