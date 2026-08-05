@@ -1,6 +1,7 @@
 task_id: ISS-006
 title: "Takip ürünü yönetimi"
 status: completed
+review_status: approved
 started_at: "2026-08-04"
 completed_at: "2026-08-04"
 last_updated: "2026-08-04"
