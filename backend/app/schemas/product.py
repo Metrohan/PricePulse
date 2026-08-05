@@ -2,14 +2,23 @@ import uuid
 from datetime import datetime
 from typing import List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from ..core.normalizer import normalize
 from ..models.enums import RuleType
 
 
 class RuleCreate(BaseModel):
     rule_type: RuleType
     value: str = Field(min_length=1, max_length=200)
+
+    @field_validator("value")
+    @classmethod
+    def normalize_non_empty_value(cls, value: str) -> str:
+        normalized = normalize(value)
+        if not normalized:
+            raise ValueError("Rule value must contain letters or numbers")
+        return normalized
 
 
 class RuleResponse(BaseModel):

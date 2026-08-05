@@ -4,6 +4,7 @@ All DB operations roll back via the conftest savepoint fixture.
 """
 import uuid
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy.orm import Session
@@ -42,6 +43,7 @@ class TestEvaluate:
 
     def test_required_all_present(self) -> None:
         rules = [
+            _stub_rule(RuleType.include, "iphone"),
             _stub_rule(RuleType.required, "iphone"),
             _stub_rule(RuleType.required, "indirim"),
         ]
@@ -61,16 +63,16 @@ class TestEvaluate:
         ]
         assert _evaluate("iphone 15 sahte indirim", rules) is None
 
-    def test_no_include_rules_passes(self) -> None:
+    def test_no_include_rules_do_not_match(self) -> None:
         rules = [_stub_rule(RuleType.required, "indirim")]
-        assert _evaluate("büyük indirim var", rules) is not None
+        assert _evaluate("büyük indirim var", rules) is None
 
     def test_turkish_normalisation(self) -> None:
         rules = [_stub_rule(RuleType.include, "İphone")]
         assert _evaluate("iphone 15 pro", rules) is not None
 
-    def test_empty_rules_returns_empty_hit(self) -> None:
-        assert _evaluate("herhangi bir şey", []) == {"include": [], "required": []}
+    def test_empty_rules_do_not_match(self) -> None:
+        assert _evaluate("herhangi bir şey", []) is None
 
 
 class TestRunMatcher:
@@ -128,6 +130,17 @@ class TestRunMatcher:
 
         count = run_matcher(db, "iphone ve laptop indirimi", active_channel.id, 300)
         assert count == 2
+
+    def test_matcher_does_not_commit_its_own_transaction(
+        self, db: Session, active_channel, test_user, monkeypatch
+    ) -> None:
+        product = _make_product(db, test_user.id, "iPhone")
+        _make_rule(db, product, RuleType.include, "iphone")
+        commit = MagicMock()
+        monkeypatch.setattr(db, "commit", commit)
+
+        assert run_matcher(db, "iphone indirim", active_channel.id, 301) == 1
+        commit.assert_not_called()
 
     def test_inactive_product_skipped(self, db: Session, active_channel, test_user) -> None:
         p = _make_product(db, test_user.id, "Inactive")

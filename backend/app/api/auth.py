@@ -66,6 +66,7 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)) -> User:
             Invitation.used_at.is_(None),
             Invitation.expires_at > datetime.now(timezone.utc),
         )
+        .with_for_update()
         .first()
     )
     if not invite:
@@ -103,7 +104,8 @@ def login(
 ) -> User:
     # Rate limit by client IP
     client_ip = request.client.host if request.client else "unknown"
-    if not login_limiter.is_allowed(client_ip):
+    rate_key = f"{client_ip}:{data.username.strip().casefold()}"
+    if not login_limiter.is_allowed(rate_key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many login attempts")
 
     user = (

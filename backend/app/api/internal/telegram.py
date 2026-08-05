@@ -2,6 +2,7 @@
 Internal endpoint called by the bot (listener) only.
 Protected by X-Internal-Secret header — not part of the public API.
 """
+import hmac
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -17,7 +18,7 @@ router = APIRouter(prefix="/internal/telegram", tags=["internal"])
 
 
 def _require_bot_secret(x_internal_secret: str = Header(...)) -> None:
-    if x_internal_secret != settings.bot_internal_secret:
+    if not hmac.compare_digest(x_internal_secret, settings.bot_internal_secret):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Forbidden")
 
 
@@ -42,6 +43,7 @@ def verify_link(
             TelegramLinkToken.used_at.is_(None),
             TelegramLinkToken.expires_at > datetime.now(timezone.utc),
         )
+        .with_for_update()
         .first()
     )
     if not link_token:

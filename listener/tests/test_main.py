@@ -1,4 +1,7 @@
 import asyncio
+import signal
+import subprocess
+import sys
 import uuid
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -13,6 +16,36 @@ import main as listener_main
 @contextmanager
 def _session_context(session: object):
     yield session
+
+
+def test_real_sigterm_sets_shutdown_event() -> None:
+    code = """
+import asyncio
+import signal
+import main
+
+signal.signal(signal.SIGTERM, main._handle_signal)
+print('ready', flush=True)
+
+async def run():
+    await asyncio.wait_for(main._shutdown.wait(), timeout=3)
+    print('shutdown-set', flush=True)
+
+asyncio.run(run())
+"""
+    process = subprocess.Popen(
+        [sys.executable, "-c", code],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert process.stdout is not None
+    assert process.stdout.readline().strip() == "ready"
+    process.send_signal(signal.SIGTERM)
+    stdout, stderr = process.communicate(timeout=5)
+
+    assert process.returncode == 0, stderr
+    assert "shutdown-set" in stdout
 
 
 @pytest.mark.asyncio
@@ -125,6 +158,22 @@ async def test_run_until_shutdown_disconnects_both_clients() -> None:
     )
 
     assert refresh_task.cancelled()
+    user_client.disconnect.assert_awaited_once_with()
+    bot_client.disconnect.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
+async def test_start_clients_disconnects_user_when_bot_start_fails() -> None:
+    user_client = MagicMock()
+    user_client.start = AsyncMock()
+    user_client.disconnect = AsyncMock()
+    bot_client = MagicMock()
+    bot_client.start = AsyncMock(side_effect=RuntimeError("bot unavailable"))
+    bot_client.disconnect = AsyncMock()
+
+    with pytest.raises(RuntimeError, match="bot unavailable"):
+        await listener_main._start_clients(user_client, bot_client, "bot-token")
+
     user_client.disconnect.assert_awaited_once_with()
     bot_client.disconnect.assert_awaited_once_with()
 

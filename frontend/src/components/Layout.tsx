@@ -16,6 +16,9 @@ export default function Layout() {
       <nav className={styles.nav}>
         <span className={styles.brand}>Deal Tracker</span>
         <div className={styles.links}>
+          <NavLink to="/dashboard" className={({ isActive }) => isActive ? styles.active : ''}>
+            Panel
+          </NavLink>
           <NavLink to="/products" className={({ isActive }) => isActive ? styles.active : ''}>
             Ürünlerim
           </NavLink>

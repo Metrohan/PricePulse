@@ -49,7 +49,6 @@ def store_to_cache(
         .on_conflict_do_nothing(constraint="uq_post_cache_channel_message")
     )
     result = db.execute(stmt)
-    db.commit()
     return result.rowcount > 0
 
 
@@ -68,21 +67,34 @@ async def handle_new_message(
     msg_id = event.message.id
     caption = event.message.caption or None
     photo_file_id = getattr(event.message, "photo", None) and str(event.message.photo.id)
+    media = getattr(event.message, "media", None)
 
     is_new = store_to_cache(db, channel_id, msg_id, text)
     if not is_new:
         logger.debug("Duplicate message %d — skipped", msg_id)
+        if bot_client is not None:
+            await notify_new_matches(
+                db, bot_client, channel_id, msg_id, media=media
+            )
         return
 
     logger.info("New message id=%d channel=%s len=%d", msg_id, channel_id, len(text))
 
-    matched = run_matcher(
-        db, text, channel_id, msg_id,
-        telegram_channel_id=telegram_channel_id,
-        caption=caption,
-        photo_file_id=photo_file_id,
-    )
+    try:
+        matched = run_matcher(
+            db, text, channel_id, msg_id,
+            telegram_channel_id=telegram_channel_id,
+            caption=caption,
+            photo_file_id=photo_file_id,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
     if matched:
         logger.info("Message id=%d produced %d match(es)", msg_id, matched)
         if bot_client is not None:
-            await notify_new_matches(db, bot_client, channel_id, msg_id)
+            await notify_new_matches(
+                db, bot_client, channel_id, msg_id, media=media
+            )

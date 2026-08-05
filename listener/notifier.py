@@ -6,6 +6,7 @@ unnotified ones for a specific message, sends a Telegram message to each
 user, and stamps notified_at.
 """
 import logging
+import asyncio
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -34,6 +35,8 @@ async def notify_new_matches(
     bot_client,
     channel_id,
     telegram_message_id: int,
+    media=None,
+    sleep=asyncio.sleep,
 ) -> int:
     """
     Find all unnotified Match rows for this channel+message, send a
@@ -53,38 +56,86 @@ async def notify_new_matches(
     if not matches:
         return 0
 
-    sent = 0
+    grouped: dict[object, list[Match]] = {}
     for match in matches:
-        user = db.query(User).filter(User.id == match.user_id).first()
+        grouped.setdefault(match.user_id, []).append(match)
+
+    sent = 0
+    changed = False
+    for user_id, user_matches in grouped.items():
+        user = db.query(User).filter(User.id == user_id).first()
         if not user or not user.telegram_chat_id:
-            logger.debug("User %s has no telegram_chat_id — skipping notification", match.user_id)
+            logger.debug("User %s has no telegram_chat_id — skipping notification", user_id)
             continue
 
-        product = db.query(TrackedProduct).filter(TrackedProduct.id == match.product_id).first()
-        product_name = product.name if product else "Bilinmeyen ürün"
+        products = (
+            db.query(TrackedProduct)
+            .filter(TrackedProduct.id.in_([match.product_id for match in user_matches]))
+            .all()
+        )
+        names_by_id = {product.id: product.name for product in products}
+        product_names = [
+            names_by_id.get(match.product_id, "Bilinmeyen ürün")
+            for match in user_matches
+        ]
+        first_match = user_matches[0]
 
-        text = format_notification(product_name, match.message_url, match.caption)
+        text = format_notification(
+            ", ".join(product_names), first_match.message_url, first_match.caption
+        )
 
-        try:
-            await bot_client.send_message(
-                user.telegram_chat_id,
-                text,
-                parse_mode="md",
-            )
-            match.notified_at = datetime.now(timezone.utc)
-            db.flush()
+        delivered = False
+        for attempt in range(3):
+            try:
+                if media is not None and any(m.photo_file_id for m in user_matches):
+                    await bot_client.send_file(
+                        user.telegram_chat_id,
+                        media,
+                        caption=text,
+                        parse_mode="md",
+                    )
+                else:
+                    await bot_client.send_message(
+                        user.telegram_chat_id,
+                        text,
+                        parse_mode="md",
+                    )
+                delivered = True
+                break
+            except Exception as exc:
+                if exc.__class__.__name__ in {
+                    "UserIsBlockedError",
+                    "ChatWriteForbiddenError",
+                    "InputUserDeactivatedError",
+                }:
+                    user.telegram_chat_id = None
+                    changed = True
+                    logger.warning("Telegram binding cleared for unreachable user=%s", user_id)
+                    break
+                if attempt < 2:
+                    await sleep(2 ** attempt)
+                else:
+                    logger.error(
+                        "Failed to notify user=%s for message=%d after 3 attempts: %s",
+                        user_id,
+                        telegram_message_id,
+                        exc,
+                    )
+
+        if delivered:
+            notified_at = datetime.now(timezone.utc)
+            for match in user_matches:
+                match.notified_at = notified_at
+            changed = True
             sent += 1
             logger.info(
-                "Notification sent: user=%s product=%s msg=%d",
-                match.user_id, match.product_id, telegram_message_id,
-            )
-        except Exception as exc:
-            logger.error(
-                "Failed to notify user=%s for match=%s: %s",
-                match.user_id, match.id, exc,
+                "Notification sent: user=%s products=%d msg=%d",
+                user_id,
+                len(user_matches),
+                telegram_message_id,
             )
 
-    if sent:
+    if changed:
         db.commit()
 
     return sent

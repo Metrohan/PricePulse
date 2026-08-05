@@ -150,6 +150,22 @@ class TestLogin:
         res = client.post("/auth/login", json={"username": member_user.username, "password": "wrong"})
         assert res.status_code == 429
 
+    def test_rate_limit_does_not_share_bucket_between_accounts(
+        self, client: TestClient, member_user: User, admin_user: User
+    ) -> None:
+        for _ in range(10):
+            client.post(
+                "/auth/login",
+                json={"username": member_user.username, "password": "wrong"},
+            )
+
+        res = client.post(
+            "/auth/login",
+            json={"username": admin_user.username, "password": "adminpass1"},
+        )
+
+        assert res.status_code == 200
+
 
 # ---------------------------------------------------------------------------
 # Me

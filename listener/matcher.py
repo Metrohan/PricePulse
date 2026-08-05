@@ -28,20 +28,22 @@ from normalizer import normalize
 logger = logging.getLogger(__name__)
 
 
-def _load_active_products(db: Session) -> list[TrackedProduct]:
-    return (
-        db.query(TrackedProduct)
+def _load_products_with_rules(
+    db: Session,
+) -> list[tuple[TrackedProduct, list[MatchRule]]]:
+    """Load active products and their rules with one database query."""
+    rows = (
+        db.query(TrackedProduct, MatchRule)
+        .outerjoin(MatchRule, MatchRule.product_id == TrackedProduct.id)
         .filter(TrackedProduct.is_active.is_(True))
         .all()
     )
-
-
-def _load_rules(db: Session, product_id: uuid.UUID) -> list[MatchRule]:
-    return (
-        db.query(MatchRule)
-        .filter(MatchRule.product_id == product_id)
-        .all()
-    )
+    grouped: dict[uuid.UUID, tuple[TrackedProduct, list[MatchRule]]] = {}
+    for product, rule in rows:
+        _, rules = grouped.setdefault(product.id, (product, []))
+        if rule is not None:
+            rules.append(rule)
+    return list(grouped.values())
 
 
 def _evaluate(normalized_text: str, rules: list[MatchRule]) -> Optional[dict]:
@@ -66,14 +68,15 @@ def _evaluate(normalized_text: str, rules: list[MatchRule]) -> Optional[dict]:
         else:
             return None  # missing a required keyword
 
-    # Include: at least one must appear (if any include rules are defined)
+    # Include: at least one include rule is required and must appear.
     include_hits = []
-    if include_rules:
-        for r in include_rules:
-            if normalize(r.value) in normalized_text:
-                include_hits.append(str(r.id))
-        if not include_hits:
-            return None
+    if not include_rules:
+        return None
+    for r in include_rules:
+        if normalize(r.value) in normalized_text:
+            include_hits.append(str(r.id))
+    if not include_hits:
+        return None
 
     return {
         "include": include_hits,
@@ -98,15 +101,14 @@ def run_matcher(
         return 0
 
     normalized = normalize(text)
-    products = _load_active_products(db)
+    products_with_rules = _load_products_with_rules(db)
     written = 0
 
     # Private-channel URL format: t.me/c/{channel_without_minus}/{msg_id}
     abs_channel = abs(telegram_channel_id) if telegram_channel_id else 0
     message_url = f"https://t.me/c/{abs_channel}/{telegram_message_id}"
 
-    for product in products:
-        rules = _load_rules(db, product.id)
+    for product, rules in products_with_rules:
         if not rules:
             continue
 
@@ -130,7 +132,6 @@ def run_matcher(
             .on_conflict_do_nothing(constraint="uq_match_user_product_channel_message")
         )
         result = db.execute(stmt)
-        db.commit()
         if result.rowcount > 0:
             written += 1
             logger.info(

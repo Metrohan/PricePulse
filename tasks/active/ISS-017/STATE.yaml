@@ -1,0 +1,47 @@
+task_id: "ISS-017"
+title: "Full task review remediation"
+status: "awaiting_plan_approval"
+current_owner: "architect"
+branch: "feat/full-task-review-fixes"
+
+completed_steps:
+  - "Created a secret-safe baseline commit"
+  - "Created the isolated feature branch"
+  - "Mapped every actionable review finding into an implementation batch"
+  - "Wrote TASK.md and PLAN.md"
+
+current_step:
+  description: "Human reviews and approves PLAN.md"
+  file: "tasks/active/ISS-017/PLAN.md"
+
+remaining_steps:
+  - "Implement listener integrity and notification fixes"
+  - "Implement backend integrity, contract, and seed fixes"
+  - "Implement frontend and repository gate fixes"
+  - "Run the full verification matrix"
+  - "Independent review"
+  - "Human approval"
+
+modified_files:
+  - ".gitignore"
+  - "tasks/active/ISS-017/TASK.md"
+  - "tasks/active/ISS-017/PLAN.md"
+  - "tasks/active/ISS-017/STATE.yaml"
+  - "tasks/active/ISS-017/HANDOFF.md"
+
+commands_run:
+  - "git commit -m 'chore: establish project baseline'"
+  - "git switch -c feat/full-task-review-fixes"
+  - "./scripts/create-task.sh ISS-017 'Full task review remediation'"
+
+known_issues:
+  - "Production code has not changed; plan approval is required"
+  - "External Telegram send/database acknowledgement cannot be globally atomic"
+
+assumptions:
+  - "Distinct product matches remain separate history rows"
+  - "Notifications are deduplicated per user/channel/message"
+
+review_status: "not_started"
+last_updated_at: "2026-08-05T00:00:00+03:00"
+last_updated_by: "architect"

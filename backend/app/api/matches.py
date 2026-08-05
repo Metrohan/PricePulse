@@ -36,7 +36,11 @@ def list_matches(
     if product_id is not None:
         query = query.filter(Match.product_id == product_id)
 
-    query = query.order_by(Match.created_at.desc())
+    query = query.order_by(
+        Match.created_at.desc(),
+        Match.telegram_message_id.desc(),
+        Match.id.desc(),
+    )
     query = query.offset((page - 1) * per_page).limit(per_page)
 
     rows = query.all()

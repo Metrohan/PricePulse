@@ -189,6 +189,20 @@ class TestRuleAdd:
         )
         assert res.status_code == 422
 
+    @pytest.mark.parametrize("value", ["!!!", "   ", "…—"])
+    def test_value_empty_after_normalization_rejected(
+        self, client: TestClient, member_user: User, value: str
+    ) -> None:
+        _login(client, member_user, "memberpass1")
+        product = _create_product(client)
+
+        res = client.post(
+            f"/products/{product['id']}/rules",
+            json={"rule_type": "include", "value": value},
+        )
+
+        assert res.status_code == 422
+
     def test_all_rule_types(self, client: TestClient, member_user: User) -> None:
         _login(client, member_user, "memberpass1")
         product = _create_product(client)

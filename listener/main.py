@@ -118,6 +118,17 @@ async def _run_until_shutdown(
         logger.info("Listener stopped")
 
 
+async def _start_clients(user_client, bot_client, bot_token: str) -> None:
+    """Start both clients and clean up partial startup on failure."""
+    try:
+        await user_client.start()
+        await bot_client.start(bot_token=bot_token)
+    except Exception:
+        await user_client.disconnect()
+        await bot_client.disconnect()
+        raise
+
+
 async def main() -> None:
     signal.signal(signal.SIGTERM, _handle_signal)
     signal.signal(signal.SIGINT, _handle_signal)
@@ -155,8 +166,7 @@ async def main() -> None:
     register_bot_handlers(bot_client, config.bot_internal_url, config.bot_internal_secret)
 
     logger.info("Starting user client and bot client")
-    await user_client.start()
-    await bot_client.start(bot_token=config.telegram_bot_token)
+    await _start_clients(user_client, bot_client, config.telegram_bot_token)
     logger.info("Both clients connected — listening")
 
     refresh_task = asyncio.create_task(

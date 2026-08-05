@@ -6,7 +6,27 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+let refreshPromise: Promise<boolean> | null = null
+
+function refreshSession(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+    })
+      .then(res => res.ok)
+      .catch(() => false)
+      .finally(() => { refreshPromise = null })
+  }
+  return refreshPromise
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  retryAuth = true,
+): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
     credentials: 'include',
@@ -15,6 +35,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...(init.headers ?? {}),
     },
   })
+
+  if (res.status === 401 && retryAuth && path !== '/auth/refresh') {
+    if (await refreshSession()) {
+      return request<T>(path, init, false)
+    }
+  }
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))

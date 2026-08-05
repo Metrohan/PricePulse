@@ -1,3 +1,6 @@
+from typing import Literal
+
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,6 +10,8 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    app_env: Literal["development", "test", "production"] = "development"
 
     # PostgreSQL — individual components, URL built as property
     postgres_db: str = "telegram_tracker"
@@ -37,6 +42,22 @@ class Settings(BaseSettings):
 
     # CORS
     frontend_origin: str = "http://localhost"
+
+    @model_validator(mode="after")
+    def reject_production_placeholders(self) -> "Settings":
+        if self.app_env != "production":
+            return self
+        for field_name in (
+            "postgres_password",
+            "secret_key",
+            "bot_internal_secret",
+        ):
+            value = getattr(self, field_name).strip().lower()
+            if not value or value.startswith("changeme"):
+                raise ValueError(
+                    f"{field_name} must be configured securely in production"
+                )
+        return self
 
 
 settings = Settings()

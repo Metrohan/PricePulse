@@ -12,20 +12,23 @@ function formatDate(iso: string) {
 export default function MatchesPage() {
   const [matches, setMatches] = useState<Match[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const [page, setPage] = useState(1)
+  const [retryKey, setRetryKey] = useState(0)
   const [hasMore, setHasMore] = useState(true)
   const PER_PAGE = 20
 
   useEffect(() => {
     setLoading(true)
+    setError(false)
     matchesApi.list({ page, per_page: PER_PAGE })
       .then(data => {
         setMatches(data)
         setHasMore(data.length === PER_PAGE)
       })
-      .catch(() => {})
+      .catch(() => setError(true))
       .finally(() => setLoading(false))
-  }, [page])
+  }, [page, retryKey])
 
   return (
     <div>
@@ -33,6 +36,13 @@ export default function MatchesPage() {
 
       {loading ? (
         <p className={styles.muted}>Yükleniyor…</p>
+      ) : error ? (
+        <div className={styles.muted} role="alert">
+          <p>Eşleşmeler yüklenemedi.</p>
+          <button type="button" onClick={() => setRetryKey(key => key + 1)}>
+            Tekrar Dene
+          </button>
+        </div>
       ) : matches.length === 0 ? (
         <p className={styles.muted}>Henüz eşleşme bulunamadı.</p>
       ) : (

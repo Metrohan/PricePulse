@@ -19,7 +19,7 @@ _LINK_TOKEN_TTL_MINUTES = 10
 class LinkTokenResponse(BaseModel):
     token: str
     deep_link: str
-    expires_in_seconds: int
+    expires_at: datetime
 
 
 @router.post("/telegram/link-token", response_model=LinkTokenResponse)
@@ -47,7 +47,7 @@ def create_link_token(
     return {
         "token": token_str,
         "deep_link": deep_link,
-        "expires_in_seconds": _LINK_TOKEN_TTL_MINUTES * 60,
+        "expires_at": expires_at,
     }
 
 

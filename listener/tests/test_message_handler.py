@@ -4,12 +4,13 @@ No real Telegram connection needed.
 """
 import uuid
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlalchemy.orm import Session
 
-from message_handler import _content_hash, extract_text, store_to_cache
+import message_handler
+from message_handler import _content_hash, extract_text, handle_new_message, store_to_cache
 from models import Channel, PostCache
 
 
@@ -80,3 +81,48 @@ class TestStoreToCache:
         ).first()
         assert row is not None
         assert row.content_hash == _content_hash(text)
+
+
+class TestHandleNewMessage:
+    @pytest.mark.asyncio
+    async def test_matcher_failure_rolls_back_cache_claim(
+        self, db: Session, active_channel: Channel, monkeypatch
+    ) -> None:
+        event = _fake_message(text="iphone indirim", msg_id=501)
+        monkeypatch.setattr(
+            message_handler, "run_matcher", MagicMock(side_effect=RuntimeError("boom"))
+        )
+
+        with pytest.raises(RuntimeError, match="boom"):
+            await handle_new_message(
+                event, active_channel.id, active_channel.telegram_channel_id, db
+            )
+
+        assert db.query(PostCache).filter_by(
+            channel_id=active_channel.id, telegram_message_id=501
+        ).first() is None
+
+    @pytest.mark.asyncio
+    async def test_duplicate_event_retries_pending_notification(
+        self, db: Session, active_channel: Channel, monkeypatch
+    ) -> None:
+        event = _fake_message(text="iphone indirim", msg_id=502)
+        store_to_cache(db, active_channel.id, 502, "iphone indirim")
+        matcher = MagicMock()
+        notifier = AsyncMock(return_value=1)
+        monkeypatch.setattr(message_handler, "run_matcher", matcher)
+        monkeypatch.setattr(message_handler, "notify_new_matches", notifier)
+        bot = object()
+
+        await handle_new_message(
+            event,
+            active_channel.id,
+            active_channel.telegram_channel_id,
+            db,
+            bot_client=bot,
+        )
+
+        matcher.assert_not_called()
+        notifier.assert_awaited_once_with(
+            db, bot, active_channel.id, 502, media=None
+        )

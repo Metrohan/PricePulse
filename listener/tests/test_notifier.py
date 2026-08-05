@@ -44,6 +44,7 @@ def _make_match(
     message_url: str = "https://t.me/c/0/1",
     caption: str | None = None,
     notified: bool = False,
+    photo_file_id: str | None = None,
 ) -> Match:
     m = Match(
         id=uuid.uuid4(),
@@ -53,6 +54,7 @@ def _make_match(
         telegram_message_id=msg_id,
         message_url=message_url,
         caption=caption,
+        photo_file_id=photo_file_id,
         matched_rules={},
         notified_at=datetime.now(timezone.utc) if notified else None,
     )
@@ -170,3 +172,82 @@ class TestNotifyNewMatches:
 
         assert count == 2
         assert bot.send_message.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_multiple_products_for_one_user_send_one_combined_notification(
+        self, db: Session, active_channel
+    ) -> None:
+        user = _make_user(db, chat_id=33333)
+        phone = _make_product(db, user, "iPhone")
+        laptop = _make_product(db, user, "Laptop")
+        first = _make_match(db, user, phone, active_channel.id, msg_id=70)
+        second = _make_match(db, user, laptop, active_channel.id, msg_id=70)
+
+        bot = AsyncMock()
+        count = await notify_new_matches(db, bot, active_channel.id, 70)
+
+        assert count == 1
+        bot.send_message.assert_awaited_once()
+        sent_text = bot.send_message.call_args.args[1]
+        assert "iPhone" in sent_text
+        assert "Laptop" in sent_text
+        assert first.notified_at is not None
+        assert second.notified_at is not None
+
+    @pytest.mark.asyncio
+    async def test_transient_failure_retries_three_times(
+        self, db: Session, active_channel
+    ) -> None:
+        user = _make_user(db, chat_id=44444)
+        product = _make_product(db, user)
+        _make_match(db, user, product, active_channel.id, msg_id=80)
+        bot = AsyncMock()
+        bot.send_message.side_effect = [RuntimeError("one"), RuntimeError("two"), None]
+        sleep = AsyncMock()
+
+        count = await notify_new_matches(
+            db, bot, active_channel.id, 80, sleep=sleep
+        )
+
+        assert count == 1
+        assert bot.send_message.await_count == 3
+        assert [call.args[0] for call in sleep.await_args_list] == [1, 2]
+
+    @pytest.mark.asyncio
+    async def test_photo_media_uses_send_file(self, db: Session, active_channel) -> None:
+        user = _make_user(db, chat_id=55555)
+        product = _make_product(db, user)
+        _make_match(
+            db, user, product, active_channel.id, msg_id=90, photo_file_id="photo-1"
+        )
+        bot = AsyncMock()
+        media = object()
+
+        count = await notify_new_matches(
+            db, bot, active_channel.id, 90, media=media
+        )
+
+        assert count == 1
+        bot.send_file.assert_awaited_once()
+        assert bot.send_file.call_args.args[:2] == (55555, media)
+        bot.send_message.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_forbidden_error_clears_chat_binding(
+        self, db: Session, active_channel
+    ) -> None:
+        class UserIsBlockedError(Exception):
+            pass
+
+        user = _make_user(db, chat_id=66666)
+        product = _make_product(db, user)
+        match = _make_match(db, user, product, active_channel.id, msg_id=100)
+        bot = AsyncMock()
+        bot.send_message.side_effect = UserIsBlockedError("blocked")
+
+        count = await notify_new_matches(db, bot, active_channel.id, 100)
+
+        assert count == 0
+        assert bot.send_message.await_count == 1
+        assert user.telegram_chat_id is None
+        assert match.notified_at is None

@@ -34,7 +34,9 @@ class TestCreateLinkToken:
         body = res.json()
         assert "token" in body
         assert "deep_link" in body
-        assert body["expires_in_seconds"] == 600
+        expires_at = datetime.fromisoformat(body["expires_at"])
+        remaining = expires_at - datetime.now(timezone.utc)
+        assert timedelta(minutes=9, seconds=50) <= remaining <= timedelta(minutes=10)
 
     def test_deep_link_contains_token(self, client: TestClient, member_user: User) -> None:
         _login(client, member_user, "memberpass1")
