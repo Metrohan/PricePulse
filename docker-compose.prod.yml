@@ -1,0 +1,11 @@
+services:
+  frontend:
+    build:
+      context: ./frontend
+      target: prod
+
+  nginx:
+    ports: !override
+      - "127.0.0.1:${PRICEPULSE_PORT:-8085}:80"
+    volumes: !override
+      - ./nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
