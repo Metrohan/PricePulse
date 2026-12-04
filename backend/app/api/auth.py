@@ -23,7 +23,7 @@ from ..core.security import (
 from ..models.invitation import Invitation
 from ..models.token import RefreshToken
 from ..models.user import User
-from ..schemas.auth import LoginRequest, RegisterRequest, UserResponse
+from ..schemas.auth import ChangePasswordRequest, LoginRequest, RegisterRequest, UserResponse
 from ..core.config import settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -209,3 +209,35 @@ def logout(
 @router.get("/me", response_model=UserResponse)
 def me(current_user: User = Depends(get_current_user)) -> User:
     return current_user
+
+
+@router.post("/change-password")
+def change_password(
+    data: ChangePasswordRequest,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    if not verify_password(data.current_password, current_user.password_hash):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")
+
+    now = datetime.now(timezone.utc)
+    current_user.password_hash = hash_password(data.new_password)
+    db.query(RefreshToken).filter(
+        RefreshToken.user_id == current_user.id,
+        RefreshToken.revoked_at.is_(None),
+    ).update({"revoked_at": now})
+
+    access_token = create_access_token(str(current_user.id), current_user.role.value)
+    raw_refresh, refresh_hash = generate_refresh_token()
+    db.add(
+        RefreshToken(
+            user_id=current_user.id,
+            token_hash=refresh_hash,
+            expires_at=now + timedelta(days=settings.refresh_token_expire_days),
+        )
+    )
+    db.commit()
+
+    _set_auth_cookies(response, access_token, raw_refresh)
+    return {"message": "Password changed"}

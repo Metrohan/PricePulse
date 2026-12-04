@@ -148,3 +148,30 @@ class TestHandleNewMessage:
         matcher.assert_called_once()
         assert matcher.call_args.kwargs["caption"] == "iphone 15 firsat"
 
+    @pytest.mark.asyncio
+    async def test_edited_message_reruns_matcher_for_cached_message(
+        self, db: Session, active_channel: Channel, monkeypatch
+    ) -> None:
+        store_to_cache(db, active_channel.id, 504, "foto")
+        event = _fake_message(text="foto + rtx 4060 indirimi", msg_id=504)
+        matcher = MagicMock(return_value=1)
+        notifier = AsyncMock(return_value=1)
+        monkeypatch.setattr(message_handler, "run_matcher", matcher)
+        monkeypatch.setattr(message_handler, "notify_new_matches", notifier)
+        bot = object()
+
+        await handle_new_message(
+            event,
+            active_channel.id,
+            active_channel.telegram_channel_id,
+            db,
+            bot_client=bot,
+            is_edit=True,
+        )
+
+        matcher.assert_called_once()
+        notifier.assert_awaited_once_with(
+            db, bot, active_channel.id, 504, media=None
+        )
+
+

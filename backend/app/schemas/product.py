@@ -51,3 +51,16 @@ class ProductResponse(BaseModel):
 
 class ProductDetailResponse(ProductResponse):
     rules: List[RuleResponse]
+
+
+class TestMatchRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class TestMatchResponse(BaseModel):
+    matched: bool
+    matched_include: List[str]
+    matched_required: List[str]
+    missing_required: List[str]
+    matched_exclude: List[str]
+    reason: str

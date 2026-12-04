@@ -62,10 +62,13 @@ async def handle_new_message(
     telegram_channel_id: int,
     db: Session,
     bot_client=None,
+    is_edit: bool = False,
 ) -> None:
     """
-    Entry point called by the Telethon NewMessage handler.
+    Entry point called by the Telethon NewMessage / MessageEdited handlers.
     Stores message to post_cache; runs the match engine (ISS-009).
+    On edited messages, re-runs matching even if already cached (Match unique
+    constraint prevents duplicate notifications for already-matched products).
     """
     text = extract_text(event.message)
     msg_id = event.message.id
@@ -74,7 +77,7 @@ async def handle_new_message(
     media = getattr(event.message, "media", None)
 
     is_new = store_to_cache(db, channel_id, msg_id, text)
-    if not is_new:
+    if not is_new and not is_edit:
         logger.debug("Duplicate message %d — skipped", msg_id)
         if bot_client is not None:
             await notify_new_matches(
@@ -82,7 +85,13 @@ async def handle_new_message(
             )
         return
 
-    logger.info("New message id=%d channel=%s len=%d", msg_id, channel_id, len(text))
+    logger.info(
+        "%s message id=%d channel=%s len=%d",
+        "Edited" if is_edit and not is_new else "New",
+        msg_id,
+        channel_id,
+        len(text),
+    )
 
     try:
         matched = run_matcher(

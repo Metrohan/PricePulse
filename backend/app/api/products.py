@@ -1,3 +1,4 @@
+import re
 import uuid
 from typing import List
 
@@ -7,6 +8,7 @@ from sqlalchemy.orm import Session
 from ..core.database import get_db
 from ..core.dependencies import get_current_user
 from ..core.normalizer import normalize
+from ..models.enums import RuleType
 from ..models.product import MatchRule, TrackedProduct
 from ..models.user import User
 from ..schemas.product import (
@@ -16,6 +18,8 @@ from ..schemas.product import (
     ProductUpdate,
     RuleCreate,
     RuleResponse,
+    TestMatchRequest,
+    TestMatchResponse,
 )
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -136,3 +140,60 @@ def delete_rule(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Rule not found")
     db.delete(rule)
     db.commit()
+
+
+def _contains_keyword(normalized_text: str, raw_keyword: str) -> bool:
+    needle = normalize(raw_keyword)
+    if not needle:
+        return False
+    return re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", normalized_text) is not None
+
+
+@router.post("/{product_id}/test-match", response_model=TestMatchResponse)
+def test_match(
+    product_id: uuid.UUID,
+    data: TestMatchRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> TestMatchResponse:
+    product = _own_product_or_404(product_id, current_user.id, db)
+    rules = db.query(MatchRule).filter(MatchRule.product_id == product.id).all()
+    normalized_text = normalize(data.text)
+
+    include_rules = [r for r in rules if r.rule_type == RuleType.include]
+    required_rules = [r for r in rules if r.rule_type == RuleType.required]
+    exclude_rules = [r for r in rules if r.rule_type == RuleType.exclude]
+
+    matched_exclude = [r.value for r in exclude_rules if _contains_keyword(normalized_text, r.value)]
+    matched_required = [
+        r.value for r in required_rules if _contains_keyword(normalized_text, r.value)
+    ]
+    missing_required = [
+        r.value for r in required_rules if not _contains_keyword(normalized_text, r.value)
+    ]
+    matched_include = [r.value for r in include_rules if _contains_keyword(normalized_text, r.value)]
+
+    if matched_exclude:
+        matched = False
+        reason = f"Hariç tut kuralı eledi: {', '.join(matched_exclude)}"
+    elif missing_required:
+        matched = False
+        reason = f"Zorunlu kelime eksik: {', '.join(missing_required)}"
+    elif not include_rules:
+        matched = False
+        reason = "En az bir 'içermeli' kuralı eklenmeli."
+    elif not matched_include:
+        matched = False
+        reason = "Hiçbir 'içermeli' kuralı eşleşmedi."
+    else:
+        matched = True
+        reason = f"Eşleşti ({', '.join(matched_include)})"
+
+    return TestMatchResponse(
+        matched=matched,
+        matched_include=matched_include,
+        matched_required=matched_required,
+        missing_required=missing_required,
+        matched_exclude=matched_exclude,
+        reason=reason,
+    )

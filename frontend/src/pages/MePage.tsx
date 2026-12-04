@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
+import { authApi } from '../api/auth'
 import { meApi, LinkTokenResponse } from '../api/me'
 import styles from './MePage.module.css'
 
@@ -10,6 +11,26 @@ export default function MePage() {
   const [unlinking, setUnlinking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [unlinked, setUnlinked] = useState(false)
+
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [changingPw, setChangingPw] = useState(false)
+  const [pwMessage, setPwMessage] = useState<string | null>(null)
+  const [pwError, setPwError] = useState<string | null>(null)
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault()
+    setChangingPw(true); setPwError(null); setPwMessage(null)
+    try {
+      await authApi.changePassword(currentPassword, newPassword)
+      setCurrentPassword(''); setNewPassword('')
+      setPwMessage('Şifreniz güncellendi.')
+    } catch {
+      setPwError('Şifre değiştirilemedi. Mevcut şifrenizi ve yeni şifrenin en az 8 karakter olduğunu kontrol edin.')
+    } finally {
+      setChangingPw(false)
+    }
+  }
 
   async function handleGenerateLink() {
     setLinking(true); setError(null)
@@ -98,6 +119,34 @@ export default function MePage() {
             )}
           </div>
         )}
+      </div>
+
+      <div className={styles.section}>
+        <h3 className={styles.subheading}>Şifre Değiştir</h3>
+        {pwError && <p className={styles.error}>{pwError}</p>}
+        {pwMessage && <p className={styles.linkedMsg}>✓ {pwMessage}</p>}
+        <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', maxWidth: '340px' }}>
+          <input
+            type="password"
+            placeholder="Mevcut şifre"
+            value={currentPassword}
+            onChange={e => setCurrentPassword(e.target.value)}
+            required
+            style={{ padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+          />
+          <input
+            type="password"
+            placeholder="Yeni şifre (en az 8 karakter)"
+            value={newPassword}
+            onChange={e => setNewPassword(e.target.value)}
+            minLength={8}
+            required
+            style={{ padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+          />
+          <button className={styles.btnPrimary} type="submit" disabled={changingPw}>
+            {changingPw ? 'Güncelleniyor…' : 'Şifreyi Güncelle'}
+          </button>
+        </form>
       </div>
     </div>
   )

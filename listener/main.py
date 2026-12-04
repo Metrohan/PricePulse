@@ -45,6 +45,7 @@ async def _process_event(
     session_factory,
     bot_client,
     sleep=asyncio.sleep,
+    is_edit: bool = False,
 ) -> None:
     """Route one Telethon event without letting handler failures stop the client."""
     chat_id = event.chat_id
@@ -54,13 +55,14 @@ async def _process_event(
 
     try:
         with get_session(session_factory) as db:
-            await handle_new_message(
-                event,
-                channel_db_id,
-                telegram_channel_id=chat_id,
-                db=db,
-                bot_client=bot_client,
-            )
+            kwargs: dict = {
+                "telegram_channel_id": chat_id,
+                "db": db,
+                "bot_client": bot_client,
+            }
+            if is_edit:
+                kwargs["is_edit"] = True
+            await handle_new_message(event, channel_db_id, **kwargs)
     except FloodWaitError as exc:
         logger.warning("FloodWaitError — sleeping %ds", exc.seconds)
         await sleep(exc.seconds)
@@ -157,13 +159,28 @@ async def main() -> None:
             bot_client,
         )
 
+    @user_client.on(events.MessageEdited)
+    async def on_message_edited(event) -> None:
+        await _process_event(
+            event,
+            active_channels,
+            session_factory,
+            bot_client,
+            is_edit=True,
+        )
+
     # --- Bot client ---
     bot_client = TelegramClient(
         MemorySession(),
         config.telethon_api_id,
         config.telethon_api_hash,
     )
-    register_bot_handlers(bot_client, config.bot_internal_url, config.bot_internal_secret)
+    register_bot_handlers(
+        bot_client,
+        config.bot_internal_url,
+        config.bot_internal_secret,
+        session_factory=session_factory,
+    )
 
     logger.info("Starting user client and bot client")
     await _start_clients(user_client, bot_client, config.telegram_bot_token)

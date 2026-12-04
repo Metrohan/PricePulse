@@ -14,6 +14,7 @@ from typing import Optional
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from telethon import Button
 
 from models import Match, TrackedProduct, User
 
@@ -122,6 +123,15 @@ async def notify_new_matches(
         notification_text = format_notification(
             ", ".join(product_names), first_match.message_url, first_match.caption
         )
+        pause_buttons = [
+            [
+                Button.inline(
+                    f"⏸ {names_by_id.get(match.product_id, 'Ürün')[:24]} duraklat",
+                    data=f"pause:{match.product_id}".encode(),
+                )
+            ]
+            for match in user_matches
+        ]
 
         delivered = False
         use_photo = media is not None and any(m.photo_file_id for m in user_matches)
@@ -134,6 +144,7 @@ async def notify_new_matches(
                             media,
                             caption=notification_text,
                             parse_mode="html",
+                            buttons=pause_buttons,
                         )
                     except Exception as photo_exc:
                         if photo_exc.__class__.__name__ in _UNREACHABLE_ERRORS:
@@ -149,12 +160,14 @@ async def notify_new_matches(
                             user.telegram_chat_id,
                             notification_text,
                             parse_mode="html",
+                            buttons=pause_buttons,
                         )
                 else:
                     await bot_client.send_message(
                         user.telegram_chat_id,
                         notification_text,
                         parse_mode="html",
+                        buttons=pause_buttons,
                     )
                 delivered = True
                 break

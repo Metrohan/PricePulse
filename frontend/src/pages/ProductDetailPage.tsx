@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { productsApi, ProductDetail, Rule } from '../api/products'
+import { productsApi, ProductDetail, Rule, TestMatchResult } from '../api/products'
 import styles from './ProductDetailPage.module.css'
 
 const RULE_LABELS: Record<Rule['rule_type'], string> = {
@@ -26,6 +26,10 @@ export default function ProductDetailPage() {
   const [ruleValue, setRuleValue] = useState('')
   const [addingRule, setAddingRule] = useState(false)
 
+  const [sampleText, setSampleText] = useState('')
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<TestMatchResult | null>(null)
+
   useEffect(() => {
     if (!id) return
     productsApi.get(id)
@@ -37,12 +41,18 @@ export default function ProductDetailPage() {
   async function handleAddRule(e: React.FormEvent) {
     e.preventDefault()
     if (!id || !ruleValue.trim()) return
+    const items = ruleValue.split(',').map(v => v.trim()).filter(Boolean)
+    if (items.length === 0) return
     setAddingRule(true)
     setError(null)
     try {
-      const rule = await productsApi.addRule(id, ruleType, ruleValue.trim())
-      setProduct(prev => prev ? { ...prev, rules: [...prev.rules, rule] } : prev)
+      const added: Rule[] = []
+      for (const item of items) {
+        added.push(await productsApi.addRule(id, ruleType, item))
+      }
+      setProduct(prev => prev ? { ...prev, rules: [...prev.rules, ...added] } : prev)
       setRuleValue('')
+      setTestResult(null)
     } catch {
       setError('Kural eklenemedi.')
     } finally {
@@ -55,8 +65,24 @@ export default function ProductDetailPage() {
     try {
       await productsApi.deleteRule(id, ruleId)
       setProduct(prev => prev ? { ...prev, rules: prev.rules.filter(r => r.id !== ruleId) } : prev)
+      setTestResult(null)
     } catch {
       setError('Kural silinemedi.')
+    }
+  }
+
+  async function handleTestMatch(e: React.FormEvent) {
+    e.preventDefault()
+    if (!id || !sampleText.trim()) return
+    setTesting(true)
+    setError(null)
+    try {
+      const result = await productsApi.testMatch(id, sampleText.trim())
+      setTestResult(result)
+    } catch {
+      setError('Test çalıştırılamadı.')
+    } finally {
+      setTesting(false)
     }
   }
 
@@ -89,7 +115,7 @@ export default function ProductDetailPage() {
           </select>
           <input
             className={styles.input}
-            placeholder="Anahtar kelime…"
+            placeholder="Anahtar kelime (virgülle toplu eklenebilir)…"
             value={ruleValue}
             onChange={e => setRuleValue(e.target.value)}
             required
@@ -119,6 +145,35 @@ export default function ProductDetailPage() {
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      <section className={styles.section}>
+        <h3 className={styles.subheading}>Kural Test Et</h3>
+        <form onSubmit={handleTestMatch} className={styles.ruleForm}>
+          <input
+            className={styles.input}
+            placeholder="Örnek Telegram indirim mesajı yapıştır…"
+            value={sampleText}
+            onChange={e => setSampleText(e.target.value)}
+            required
+          />
+          <button className={styles.btnPrimary} type="submit" disabled={testing}>
+            {testing ? '…' : 'Test Et'}
+          </button>
+        </form>
+        {testResult && (
+          <p
+            className={styles.meta}
+            style={{
+              marginTop: '0.75rem',
+              color: testResult.matched ? '#16a34a' : '#dc2626',
+              fontWeight: 600,
+            }}
+          >
+            {testResult.matched ? '✓ ' : '✗ '}
+            {testResult.reason}
+          </p>
         )}
       </section>
     </div>
