@@ -55,3 +55,20 @@ db-revision:
 # Idempotently provision the configured fixed admin and member accounts
 seed:
     docker compose run --rm api python -m app.seed
+
+# --- Self-hosting helpers ---
+
+# Bootstrap .env from .env.example with generated random secrets (chmod 600)
+init:
+    python3 scripts/init_env.py
+
+# One-time interactive Telegram QR login (writes Telethon session to volume)
+telegram-login:
+    docker compose stop listener || true
+    docker compose run --rm -it listener python qr_login.py
+
+# List joined Telegram channels/groups with their marked (-100...) IDs
+list-channels:
+    docker compose stop listener || true
+    docker compose run --rm listener python list_channels.py
+    docker compose start listener || true
